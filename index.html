@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Aerial Parking System - Simulation</title>
+  <style>
+    body { font-family: Consolas, monospace; background: #121212; color: #fff; margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; }
+    h1 { text-align: center; padding: 10px; background: #1e1e1e; border-bottom: 2px solid #333; }
+    #container { display: flex; flex: 1; }
+    #terminal { flex: 2; background: #000; padding: 10px; overflow-y: auto; font-size: 14px; white-space: pre-wrap; }
+    #sidebar { flex: 1; background: #1e1e1e; padding: 15px; display: flex; flex-direction: column; }
+    .status-box { background: #222; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+    .status-box h3 { margin-top: 0; color: #00d4ff; }
+    .commands button { background: #007bff; color: white; border: none; padding: 8px; margin: 3px; border-radius: 5px; cursor: pointer; font-size: 14px; width: 48%; }
+    .commands button:hover { background: #0056b3; }
+    .commands { display: flex; flex-wrap: wrap; justify-content: space-between; }
+    #exportBtn { background: #ff9800; margin-top: 10px; width: 100%; }
+  </style>
+</head>
+<body>
+
+<h1>🚁 Aerial Parking System - Simulation</h1>
+
+<div id="container">
+  <div id="terminal"></div>
+  <div id="sidebar">
+    <div class="status-box">
+      <h3>System Status</h3>
+      <p><b>Slot 1:</b> <span id="slot1">AVAILABLE</span></p>
+      <p><b>Slot 2:</b> <span id="slot2">AVAILABLE</span></p>
+      <p><b>Mode:</b> <span id="mode">NORMAL</span></p>
+      <p><b>YOLO:</b> <span id="yolo">ACTIVE</span></p>
+      <p><b>Sensor1:</b> <span id="sensor1">10 cm (SAFE)</span></p>
+      <p><b>Sensor2:</b> <span id="sensor2">12 cm (SAFE)</span></p>
+      <p><b>Battery:</b> <span id="battery">80%</span></p>
+      <p><b>Solar:</b> <span id="solar">Charging</span></p>
+      <p><b>Fail-Safe:</b> <span id="failsafe">OK</span></p>
+    </div>
+
+    <div class="status-box commands">
+      <h3>Commands</h3>
+      <button onclick="command('RESERVE_1')">RESERVE_1</button>
+      <button onclick="command('RESERVE_2')">RESERVE_2</button>
+      <button onclick="command('RELEASE_1')">RELEASE_1</button>
+      <button onclick="command('RELEASE_2')">RELEASE_2</button>
+      <button onclick="command('EMERGENCY_1')">EMERGENCY_1</button>
+      <button onclick="command('EMERGENCY_2')">EMERGENCY_2</button>
+      <button onclick="command('EMERGENCY_X')">EMERGENCY_X</button>
+      <button onclick="command('NORMAL')">NORMAL</button>
+      <button onclick="command('DISASTER_ON')">DISASTER_ON</button>
+      <button onclick="command('DISASTER_OFF')">DISASTER_OFF</button>
+      <button onclick="command('YOLO_STATE')">YOLO_STATE</button>
+      <button onclick="command('SENSOR')">SENSOR</button>
+      <button onclick="command('RESET')">RESET</button>
+      <button onclick="command('HELP')">HELP</button>
+      <button id="exportBtn" onclick="exportLogs()">Export Logs</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let data = {
+  slot1: "AVAILABLE",
+  slot2: "AVAILABLE",
+  mode: "NORMAL",
+  yolo: true,
+  battery: 80,
+  solar: "Charging",
+  sensor1: 10,
+  sensor2: 12,
+  emergency1: false,
+  emergency2: false,
+  disaster: false
+};
+
+let logs = "";
+
+function log(message, color="#fff") {
+  const term = document.getElementById("terminal");
+  const timestamp = new Date().toLocaleTimeString();
+  const entry = `${timestamp} ${message}\n`;
+  logs += entry;
+  term.innerHTML += `<span style="color:gray;">${timestamp}</span> <span style="color:${color};">${message}</span>\n`;
+  term.scrollTop = term.scrollHeight;
+}
+
+function updateStatusPanel() {
+  document.getElementById("slot1").textContent = data.slot1;
+  document.getElementById("slot2").textContent = data.slot2;
+  document.getElementById("mode").textContent = data.mode;
+  document.getElementById("yolo").textContent = data.yolo ? "ACTIVE" : "INACTIVE";
+  document.getElementById("battery").textContent = data.battery + "%";
+  document.getElementById("solar").textContent = data.solar;
+  const alert1 = data.sensor1 <= 6 ? "TOO CLOSE" : "SAFE";
+  const alert2 = data.sensor2 <= 6 ? "TOO CLOSE" : "SAFE";
+  document.getElementById("sensor1").textContent = `${data.sensor1} cm (${alert1})`;
+  document.getElementById("sensor2").textContent = `${data.sensor2} cm (${alert2})`;
+  // Fail-Safe check
+  let failsafeStatus = "OK";
+  if (!data.yolo || (data.sensor1 <= 2 && data.sensor2 <= 2)) {
+    failsafeStatus = "ENGAGED";
+    log("⚠ Fail-Safe Engaged: System override active", "orange");
+  }
+  document.getElementById("failsafe").textContent = failsafeStatus;
+}
+
+function exportLogs() {
+  const blob = new Blob([logs], { type: 'text/plain' });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "system_logs.txt";
+  link.click();
+}
+
+function command(cmd) {
+  if (data.disaster && cmd !== "DISASTER_OFF") {
+    log("❌ Command blocked: Disaster mode active!", "red");
+    return;
+  }
+
+  log(`[Firebase] Command: ${cmd}`, "#00d4ff");
+
+  switch(cmd) {
+    case "RESERVE_1":
+      if (data.emergency1) {
+        log("⚠ Slot 1 in emergency. Cannot reserve!", "orange");
+        if (data.slot2 === "AVAILABLE" && !data.emergency2) {
+          data.slot2 = "OCCUPIED";
+          log("✅ Auto-reserved Slot 2 instead.", "lightgreen");
+        } else {
+          log("❌ No slots available.", "red");
+        }
+      } else {
+        data.slot1 = "OCCUPIED";
+        log("✅ Slot 1 reserved", "lightgreen");
+      }
+      break;
+
+    case "RESERVE_2":
+      if (data.emergency2) {
+        log("⚠ Slot 2 in emergency. Cannot reserve!", "orange");
+        if (data.slot1 === "AVAILABLE" && !data.emergency1) {
+          data.slot1 = "OCCUPIED";
+          log("✅ Auto-reserved Slot 1 instead.", "lightgreen");
+        } else {
+          log("❌ No slots available.", "red");
+        }
+      } else {
+        data.slot2 = "OCCUPIED";
+        log("✅ Slot 2 reserved", "lightgreen");
+      }
+      break;
+
+    case "RELEASE_1": data.slot1 = "AVAILABLE"; log("🚀 Slot 1 released", "lightgreen"); break;
+    case "RELEASE_2": data.slot2 = "AVAILABLE"; log("🚀 Slot 2 released", "lightgreen"); break;
+
+    case "EMERGENCY_1": data.emergency1 = true; log("🚨 Emergency mode for Slot 1", "red"); break;
+    case "EMERGENCY_2": data.emergency2 = true; log("🚨 Emergency mode for Slot 2", "red"); break;
+    case "EMERGENCY_X": data.mode = "EMERGENCY"; log("🚨 Global emergency activated!", "red"); break;
+
+    case "NORMAL":
+      data.mode = "NORMAL"; data.emergency1 = false; data.emergency2 = false;
+      log("🟢 All emergencies cleared. Normal mode active.", "green");
+      break;
+
+    case "DISASTER_ON": data.disaster = true; data.mode = "DISASTER"; log("⚠ Disaster mode activated!", "orange"); break;
+    case "DISASTER_OFF": data.disaster = false; data.mode = "NORMAL"; log("🟢 Disaster mode cleared", "green"); break;
+
+    case "YOLO_STATE": data.yolo = !data.yolo; log(`🤖 YOLO: ${data.yolo ? "ACTIVE" : "INACTIVE"}`, "#ffcc00"); break;
+    case "SENSOR": updateSensors(); break;
+    case "RESET": resetSystem(); break;
+    case "HELP": log("Available commands: RESERVE_1, RESERVE_2, RELEASE_1, RELEASE_2, EMERGENCY_1, EMERGENCY_2, EMERGENCY_X, NORMAL, DISASTER_ON, DISASTER_OFF, YOLO_STATE, SENSOR, RESET", "cyan"); break;
+  }
+  updateStatusPanel();
+}
+
+function updateSensors() {
+  data.sensor1 = Math.floor(Math.random() * 15) + 2;
+  data.sensor2 = Math.floor(Math.random() * 15) + 2;
+  if (data.sensor1 <= 6 || data.sensor2 <= 6) log("⚠ ALERT: Object too close!", "red");
+  else log("📏 Sensors updated: Safe distances", "lightgreen");
+}
+
+function resetSystem() {
+  data = { slot1: "AVAILABLE", slot2: "AVAILABLE", mode: "NORMAL", yolo: true, battery: 80, solar: "Charging", sensor1: 10, sensor2: 12, emergency1: false, emergency2: false, disaster: false };
+  log("♻ System reset complete", "orange");
+}
+
+setInterval(() => {
+  data.battery = Math.max(0, Math.min(100, data.battery + (Math.random() > 0.5 ? 1 : -1)));
+  data.solar = data.battery < 100 ? "Charging" : "Full";
+  updateStatusPanel();
+}, 5000);
+
+updateStatusPanel();
+log("=== Aerial Parking System Simulation ===", "cyan");
+log("Type HELP for commands", "cyan");
+</script>
+
+</body>
+</html>
